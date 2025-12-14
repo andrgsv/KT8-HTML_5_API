@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>КТ8 Органайзер задач с Drag & Drop</title>
+<style>
+    body {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        background: #f0f2f5;
+        margin: 0;
+        padding: 20px;
+    }
+    h1 {
+        text-align: center;
+        color: #333;
+    }
+    .board {
+        display: flex;
+        gap: 20px;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+    .column {
+        background: #e2e4e8;
+        width: 300px;
+        min-height: 500px;
+        border-radius: 10px;
+        padding: 15px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+    .column h2 {
+        text-align: center;
+        margin: 0 0 15px;
+        color: #555;
+        padding-bottom: 10px;
+        border-bottom: 2px solid #ccc;
+    }
+    .task-list {
+        min-height: 400px;
+    }
+    .task {
+        background: white;
+        padding: 12px;
+        margin-bottom: 10px;
+        border-radius: 8px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        cursor: grab;
+        position: relative;
+    }
+    .task:active {
+        cursor: grabbing;
+    }
+    .task:hover {
+        box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+    }
+    .remove-task {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        background: #ff4444;
+        color: white;
+        border: none;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        cursor: pointer;
+        font-size: 12px;
+    }
+    .add-task {
+        margin-top: 20px;
+        display: flex;
+        gap: 10px;
+    }
+    .add-task input {
+        flex: 1;
+        padding: 10px;
+        border: 1px solid #ccc;
+        border-radius: 6px;
+    }
+    .add-task button {
+        padding: 10px 15px;
+        background: #007bff;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+    }
+    .add-task button:hover {
+        background: #0056b3;
+    }
+    .column.drag-over {
+        background: #d0e8ff;
+        border: 3px dashed #007bff;
+    }
+</style>
+</head>
+<body>
+
+<h1>Канбан-доска (Drag & Drop)</h1>
+
+<div class="board" id="board">
+    <div class="column" data-status="todo">
+        <h2>To Do</h2>
+        <div class="task-list" id="todo"></div>
+        <div class="add-task">
+            <input type="text" placeholder="Новая задача..." id="input-todo">
+            <button onclick="addTask('todo')">+</button>
+        </div>
+    </div>
+
+    <div class="column" data-status="progress">
+        <h2>In Progress</h2>
+        <div class="task-list" id="progress"></div>
+        <div class="add-task">
+            <input type="text" placeholder="Новая задача..." id="input-progress">
+            <button onclick="addTask('progress')">+</button>
+        </div>
+    </div>
+
+    <div class="column" data-status="done">
+        <h2>Done</h2>
+        <div class="task-list" id="done"></div>
+        <div class="add-task">
+            <input type="text" placeholder="Новая задача..." id="input-done">
+            <button onclick="addTask('done')">+</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// Загрузка задачи из localStorage
+let tasks = JSON.parse(localStorage.getItem('kanbanTasks') || '{}');
+
+// Если нет сохранённых данных — создание пустые массивы
+if (!tasks.todo) tasks.todo = [];
+if (!tasks.progress) tasks.progress = [];
+if (!tasks.done) tasks.done = [];
+
+// Отрисовка всех задач при загрузке
+renderTasks();
+
+// Drag & Drop
+const columns = document.querySelectorAll('.column');
+
+columns.forEach(column => {
+    column.addEventListener('dragover', e => {
+        e.preventDefault(); // обязательно!
+        column.classList.add('drag-over');
+    });
+
+    column.addEventListener('dragleave', () => {
+        column.classList.remove('drag-over');
+    });
+
+    column.addEventListener('drop', e => {
+        e.preventDefault();
+        column.classList.remove('drag-over');
+
+        const id = e.dataTransfer.getData('text/plain');
+        const taskElement = document.getElementById(id);
+
+        if (taskElement) {
+            column.querySelector('.task-list').appendChild(taskElement);
+            updateTaskStatus(id, column.dataset.status);
+        }
+    });
+});
+
+// Чтобы перетаскивались карточки
+function makeDraggable() {
+    document.querySelectorAll('.task').forEach(task => {
+        task.setAttribute('draggable', true);
+
+        task.addEventListener('dragstart', e => {
+            e.dataTransfer.setData('text/plain', task.id);
+            setTimeout(() => task.style.opacity = '0.5', 0);
+        });
+
+        task.addEventListener('dragend', () => {
+            task.style.opacity = '1';
+        });
+    });
+}
+
+// Добавление задачи
+function addTask(status) {
+    const input = document.getElementById(`input-${status}`);
+    const text = input.value.trim();
+
+    if (!text) {
+        alert('Введите текст задачи!');
+        return;
+    }
+
+    const id = 'task-' + Date.now();
+    tasks[status].push({ id, text });
+
+    saveToStorage();
+    renderTasks();
+
+    input.value = '';
+}
+
+// Удаление задачи 
+function removeTask(id) {
+    if (!confirm('Удалить задачу?')) return;
+
+    Object.keys(tasks).forEach(status => {
+        tasks[status] = tasks[status].filter(task => task.id !== id);
+    });
+
+    saveToStorage();
+    renderTasks();
+}
+
+// Обновление статуса задачи 
+function updateTaskStatus(id, newStatus) {
+    let taskObj = null;
+    let oldStatus = null;
+
+    Object.keys(tasks).forEach(status => {
+        const found = tasks[status].find(t => t.id === id);
+        if (found) {
+            taskObj = found;
+            oldStatus = status;
+        }
+    });
+
+    if (taskObj && oldStatus !== newStatus) {
+        tasks[oldStatus] = tasks[oldStatus].filter(t => t.id !== id);
+        tasks[newStatus].push(taskObj);
+        saveToStorage();
+    }
+}
+
+// Отрисовка задач
+function renderTasks() {
+    ['todo', 'progress', 'done'].forEach(status => {
+        const container = document.getElementById(status);
+        container.innerHTML = '';
+
+        tasks[status].forEach(task => {
+            const div = document.createElement('div');
+            div.className = 'task';
+            div.id = task.id;
+            div.innerHTML = `
+                ${task.text}
+                <button class="remove-task" onclick="removeTask('${task.id}')">×</button>
+            `;
+            container.appendChild(div);
+        });
+    });
+
+    makeDraggable();
+}
+
+// Сохранение в localStorage 
+function saveToStorage() {
+    localStorage.setItem('kanbanTasks', JSON.stringify(tasks));
+}
+</script>
+
+</body>
+</html>
